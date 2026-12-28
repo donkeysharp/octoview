@@ -29,7 +29,9 @@ type Error struct {
 	Code    string
 	Message string
 	ResetAt *time.Time
-	cause   error
+	// Ref is set when the ref exists but the path does not exist on it.
+	Ref   string
+	cause error
 }
 
 func (e *Error) Error() string {

@@ -183,6 +183,7 @@ type errorBody struct {
 	Code      string     `json:"code"`
 	Message   string     `json:"message"`
 	ResetAt   *time.Time `json:"resetAt,omitempty"`
+	Ref       string     `json:"ref,omitempty"`
 	RepoPath  string     `json:"repoPath,omitempty"`
 	GitHubURL string     `json:"githubUrl,omitempty"`
 }
@@ -220,7 +221,7 @@ func (s *Server) respond(w http.ResponseWriter, r *http.Request, v any, err erro
 		if status >= 500 || status == http.StatusForbidden || status == http.StatusTooManyRequests {
 			s.Log.Warn("github request failed", "path", r.URL.Path, "error", err)
 		}
-		writeError(w, status, errorBody{Code: ghErr.Code, Message: ghErr.Message, ResetAt: ghErr.ResetAt})
+		writeError(w, status, errorBody{Code: ghErr.Code, Message: ghErr.Message, ResetAt: ghErr.ResetAt, Ref: ghErr.Ref})
 	case errors.As(err, &urlErr):
 		status := statusByCode[urlErr.Code]
 		if status == 0 {

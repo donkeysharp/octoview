@@ -62,8 +62,10 @@ func TestDirectory(t *testing.T) {
 	if v := must(f.Directory(ctx, "api", "main", "main/vendor"))(t); v.Entries[0].Type != "submodule" {
 		t.Errorf("%+v", v.Entries)
 	}
-	_, err := f.Directory(ctx, "api", "main", "main/missing/dir")
-	wantCode(t, err, CodeNotFound)
+	_, err := f.Directory(ctx, "api", "main", "feature/login/missing/dir")
+	if e := wantCode(t, err, CodeNotFound); e.Ref != "feature/login" {
+		t.Errorf("ref %q", e.Ref)
+	}
 	_, err = f.Directory(ctx, "api", "main", "main/main.go")
 	wantCode(t, err, CodeIsFile)
 	_, err = f.Directory(ctx, "empty", "main", "")

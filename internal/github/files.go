@@ -193,8 +193,19 @@ func (c *Client) tree(ctx context.Context, repo, sha string) ([]Entry, error) {
 	return entries, nil
 }
 
-// find walks from the commit's root tree to the entry at p.
+// find walks from the commit's root tree to the entry at loc.Path.
 func (c *Client) find(ctx context.Context, repo string, loc Location) (Entry, *gh.Commit, error) {
+	entry, commit, err := c.walk(ctx, repo, loc)
+	if hasCode(err, CodeNotFound) {
+		missing := notFound()
+		missing.Message = "This path does not exist at " + loc.Ref + "."
+		missing.Ref = loc.Ref
+		err = missing
+	}
+	return entry, commit, err
+}
+
+func (c *Client) walk(ctx context.Context, repo string, loc Location) (Entry, *gh.Commit, error) {
 	commit, _, err := c.gh.Git.GetCommit(withTTL(ctx, cache.Forever), c.org, repo, loc.CommitSHA)
 	if err != nil {
 		return Entry{}, nil, mapError(err)
