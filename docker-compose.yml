@@ -1,0 +1,24 @@
+# Values come from the shell or from .env in this directory; the shell wins.
+#   Start:              docker compose up -d --build
+#   Sync repositories:  docker compose exec octoview octoview sync
+services:
+  octoview:
+    build: .
+    image: octoview
+    command: ["serve"]
+    environment:
+      OCTOVIEW_GITHUB_TOKEN: ${OCTOVIEW_GITHUB_TOKEN:?set it in .env or the shell}
+      OCTOVIEW_ORG: ${OCTOVIEW_ORG:?set it in .env or the shell}
+      # Must be 0.0.0.0 inside the container for the published port to work.
+      OCTOVIEW_ADDR: 0.0.0.0:8080
+      OCTOVIEW_DB: /data/octoview.db
+    ports:
+      # Reachable from this machine only. There is no login, so think twice
+      # before removing 127.0.0.1.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - octoview-data:/data
+    restart: unless-stopped
+
+volumes:
+  octoview-data:
