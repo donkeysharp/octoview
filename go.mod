@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/google/go-github/v88 v88.0.0
 	github.com/joho/godotenv v1.5.1
+	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/sync v0.25.0
 	modernc.org/sqlite v1.64.0
 )

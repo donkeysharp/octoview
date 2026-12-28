@@ -13,6 +13,7 @@ import (
 	"time"
 
 	gh "github.com/google/go-github/v88/github"
+	"golang.org/x/sync/errgroup"
 
 	"octoview/internal/cache"
 )
@@ -149,6 +150,8 @@ func job(j *gh.WorkflowJob) Job {
 type RunDetail struct {
 	Run
 	Jobs []Job `json:"jobs"`
+	// Graph is nil when the workflow file cannot be read or matched.
+	Graph *Graph `json:"graph"`
 }
 
 func (c *Client) Run(ctx context.Context, repo string, id int64) (RunDetail, error) {
@@ -157,19 +160,36 @@ func (c *Client) Run(ctx context.Context, repo string, id int64) (RunDetail, err
 	if err != nil {
 		return RunDetail{}, mapError(err)
 	}
-	jobs, err := all(ctx, func(ctx context.Context, o gh.ListOptions) ([]*gh.WorkflowJob, *gh.Response, error) {
-		page, resp, err := c.gh.Actions.ListWorkflowJobs(ctx, c.org, repo, id, &gh.ListWorkflowJobsOptions{Filter: "latest", ListOptions: o})
-		if err != nil {
-			return nil, resp, err
-		}
-		return page.Jobs, resp, nil
+	var jobs []*gh.WorkflowJob
+	var defs []workflowJob
+	var defsErr error
+	var g errgroup.Group
+	g.Go(func() (err error) {
+		jobs, err = all(ctx, func(ctx context.Context, o gh.ListOptions) ([]*gh.WorkflowJob, *gh.Response, error) {
+			page, resp, err := c.gh.Actions.ListWorkflowJobs(ctx, c.org, repo, id, &gh.ListWorkflowJobsOptions{Filter: "latest", ListOptions: o})
+			if err != nil {
+				return nil, resp, err
+			}
+			return page.Jobs, resp, nil
+		})
+		return err
 	})
-	if err != nil {
+	g.Go(func() error {
+		// The page works without the graph, so a failure here is not fatal.
+		defs, defsErr = c.workflowJobs(ctx, repo, r.GetHeadSHA(), r.GetPath())
+		return nil
+	})
+	if err := g.Wait(); err != nil {
 		return RunDetail{}, err
 	}
 	out := RunDetail{Run: run(r), Jobs: make([]Job, 0, len(jobs))}
 	for _, j := range jobs {
 		out.Jobs = append(out.Jobs, job(j))
+	}
+	if defsErr == nil && defs == nil && len(out.Jobs) == 1 && out.Status == "completed" {
+		out.Graph = singleJobGraph(r.GetPath(), out.Jobs[0])
+	} else {
+		out.Graph = buildGraph(r.GetPath(), defs, out.Jobs, c.calledJobs(ctx, repo, r))
 	}
 	return out, nil
 }

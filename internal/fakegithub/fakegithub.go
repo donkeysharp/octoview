@@ -3,6 +3,7 @@
 package fakegithub
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -40,6 +41,7 @@ const (
 	FailedJob  = 10292
 	RunningJob = 10302
 	MatrixRun  = 1028
+	ReleaseRun = 1027
 	LogLines   = 12_000
 )
 
@@ -418,7 +420,7 @@ func (f *Fake) buildRuns() {
 	for id := RunningRun; id > RunningRun-30; id-- {
 		begin := start.Add(time.Duration(id-1000) * time.Hour)
 		run := map[string]any{
-			"id": id, "display_title": fmt.Sprintf("Commit for run %d", id), "name": "CI", "workflow_id": 7,
+			"id": id, "display_title": fmt.Sprintf("Commit for run %d", id), "name": "CI", "workflow_id": 7, "path": ".github/workflows/ci.yml",
 			"run_number": id - 1000, "run_attempt": 1, "status": "completed", "conclusion": "success",
 			"head_branch": "main", "head_sha": f.git.refs["heads/main"][1], "event": "push", "actor": userJSON("ada"),
 			"run_started_at": begin, "created_at": begin, "updated_at": begin.Add(95 * time.Second),
@@ -433,9 +435,41 @@ func (f *Fake) buildRuns() {
 			run["head_sha"] = f.git.refs["heads/feature/login"][1]
 		case MatrixRun:
 			run["name"], run["workflow_id"], run["conclusion"] = "Nightly", 8, "cancelled"
+			run["path"] = ".github/workflows/nightly.yml@refs/heads/main"
+		case ReleaseRun:
+			run["name"], run["workflow_id"], run["path"] = "Release", 9, ".github/workflows/release.yml"
 		}
 		f.runs = append(f.runs, run)
 	}
+}
+
+var workflows = map[string]string{
+	"ci.yml": `on: push
+jobs:
+  build: {runs-on: ubuntu-latest}
+  test: {needs: build}
+  deploy: {needs: [test]}
+`,
+	"nightly.yml": `on: schedule
+jobs:
+  matrix:
+    strategy: {matrix: "${{ fromJSON(vars.LIST) }}"}
+  report: {needs: matrix}
+`,
+	"release.yml": `on: push
+jobs:
+  build: {name: "Build ${{ github.ref_name }}"}
+  lint: {}
+  test:
+    needs: build
+    strategy: {matrix: {os: [linux, mac], node: [20, 22]}}
+  e2e: {needs: build}
+  docs: {needs: build}
+  deploy:
+    needs: [build, lint, test, e2e]
+    uses: ./.github/workflows/deploy.yml
+  notify: {needs: [deploy, docs]}
+`,
 }
 
 func step(n int, name, status string, conclusion any) map[string]any {
@@ -471,12 +505,28 @@ func jobs(run int) []map[string]any {
 			out = append(out, j)
 		}
 		return out
+	case ReleaseRun:
+		var out []map[string]any
+		for i, name := range []string{
+			"Build main", "lint", "test (linux, 20)", "test (linux, 22)", "test (mac, 22)", "e2e", "docs", "deploy / upload", "deploy / verify", "notify",
+		} {
+			out = append(out, job(i, name, "completed", "success", done))
+		}
+		return out
 	}
 	return []map[string]any{job(1, "build", "completed", "success", done)}
 }
 
 func (f *Fake) runRoutes(get func(string, http.HandlerFunc)) {
 	const base = "/repos/acme/api/actions"
+	get("/repos/acme/api/contents/.github/workflows/{file}", func(w http.ResponseWriter, r *http.Request) {
+		text, ok := workflows[r.PathValue("file")]
+		if !ok {
+			Fail(w, 404, "Not Found")
+			return
+		}
+		reply(w, r, map[string]any{"type": "file", "encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(text))})
+	})
 	get(base+"/workflows", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, r, map[string]any{"total_count": 2, "workflows": []map[string]any{
 			{"id": 7, "name": "CI", "path": ".github/workflows/ci.yml"},
