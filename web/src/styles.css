@@ -18,6 +18,8 @@ code { font-family: var(--mono); font-size: 12px; }
 .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .row { display: flex; gap: 8px; }
 
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 .skip-link { position: absolute; left: -999px; top: 8px; z-index: 10; padding: 8px 12px; background: var(--bgColor-default); }
 .skip-link:focus { left: 8px; }
 .app-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 24px; background: var(--bgColor-inset); border-bottom: 1px solid var(--borderColor-default); }
@@ -111,6 +113,20 @@ code { font-family: var(--mono); font-size: 12px; }
 .steps li { display: flex; align-items: center; gap: 12px; padding: 6px 16px; }
 .job .steps li { padding-left: 48px; }
 .steps li[data-failed] { background: var(--bgColor-danger-muted); font-weight: 600; }
+
+.graph-scroll { overflow-x: auto; padding: 24px; background: var(--bgColor-muted); border-radius: 0 0 6px 6px; }
+.graph { position: relative; margin: 0 auto; }
+.graph > svg { display: block; }
+.graph > svg path { fill: none; stroke: var(--borderColor-emphasis, var(--borderColor-default)); stroke-width: 2; }
+.graph-card { position: absolute; padding: 7px; border: 1px solid var(--borderColor-default); border-radius: 6px; background: var(--bgColor-default); }
+.graph-dot { position: absolute; width: 10px; height: 10px; margin: -6px 0 0 -5px; border: 2px solid var(--bgColor-default); border-radius: 50%; background: var(--fgColor-muted); }
+.graph-row, .graph-title { display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 8px; }
+.graph-row { border-radius: 6px; color: var(--fgColor-default); }
+.graph-row.muted { color: var(--fgColor-muted); }
+a.graph-row:hover, .graph-toggle:hover { background: var(--bgColor-neutral-muted); text-decoration: none; }
+.graph-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-title { display: block; line-height: 36px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
+.graph-toggle { border: 0; background: none; font: inherit; color: var(--fgColor-accent); cursor: pointer; }
 
 .lines-scroll { overflow-x: auto; }
 .lines { min-width: max-content; padding: 8px 0; box-sizing: content-box; }

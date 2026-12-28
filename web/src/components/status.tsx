@@ -28,6 +28,7 @@ const looks: Record<string, Look> = {
   pending: { label: 'Pending', icon: ClockIcon, tone: 'attention' },
   requested: { label: 'Requested', icon: ClockIcon, tone: 'muted' },
   waiting: { label: 'Waiting', icon: HourglassIcon, tone: 'attention' },
+  not_run: { label: 'Not run', icon: SkipIcon, tone: 'muted' },
 }
 
 /** Choices for the status filter, by GitHub's name. */
@@ -35,13 +36,19 @@ export const statusFilters = ['success', 'failure', 'in_progress', 'queued', 'wa
   (value) => ({ value, label: looks[value].label }),
 )
 
-export function Status({ status, conclusion }: { status: string; conclusion?: string }) {
-  const name = (status === 'completed' && conclusion) || status
+type Item = { status: string; conclusion?: string }
+
+const nameOf = ({ status, conclusion }: Item) => (status === 'completed' && conclusion) || status
+export const statusLabel = (item: Item) => looks[nameOf(item)]?.label ?? nameOf(item)
+
+/** With iconOnly, the label is still there for screen readers. */
+export function Status({ status, conclusion, iconOnly }: Item & { iconOnly?: boolean }) {
+  const name = nameOf({ status, conclusion })
   const { label, icon: Icon, tone } = looks[name] ?? { label: name, icon: QuestionIcon, tone: 'muted' }
   return (
     <span className="status" data-tone={tone} data-status={name}>
       <Icon />
-      {label}
+      {iconOnly ? <span className="sr-only">{label}</span> : label}
     </span>
   )
 }

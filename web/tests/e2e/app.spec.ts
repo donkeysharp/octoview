@@ -51,7 +51,7 @@ test('failed run to its log, which scrolls smoothly', async ({ page }) => {
   await page.goto('/acme/api/actions?status=failure')
   await page.getByRole('link', { name: 'Commit for run 1029' }).click()
   await expect(page.getByRole('list', { name: 'Steps of test' })).toContainText('Run tests')
-  await page.getByRole('link', { name: 'test', exact: true }).click()
+  await page.getByRole('list', { name: 'Jobs', exact: true }).getByRole('link', { name: 'test', exact: true }).click()
   await expect(page.getByText('2,000 earlier lines are omitted')).toBeVisible()
   await expect(page.locator('.line').first()).toContainText('line 2001')
   // Only rows near the screen exist.
@@ -71,6 +71,17 @@ test('failed run to its log, which scrolls smoothly', async ({ page }) => {
   expect(slowest).toBeLessThan(150)
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   await expect(page.getByText('TestLogin failed')).toBeVisible()
+})
+
+test('pipeline graph', async ({ page }) => {
+  await page.goto('/acme/api/actions/runs/1027')
+  const graph = page.getByRole('list', { name: 'Pipeline graph' })
+  await expect(graph.getByText('Matrix: test')).toBeVisible()
+  // Cards are as tall as the layout assumes, so nothing sticks out.
+  const overflow = await page.locator('.graph-card').evaluateAll((cards) => cards.filter((c) => c.scrollHeight > c.clientHeight).length)
+  expect(overflow).toBe(0)
+  await graph.getByRole('link', { name: /verify/ }).click()
+  await expect(page).toHaveURL('/acme/api/actions/runs/1027/job/10278')
 })
 
 test('line link scrolls to the lines', async ({ page }) => {
@@ -115,7 +126,7 @@ test('theme follows the system and can be changed', async ({ page }) => {
 const pages = [
   '/', '/acme/api', '/acme/api/tree/main/many', '/acme/api/blob/main/main.go', '/acme/api/blob/main/README.md', '/acme/api/blob/main/assets/large.txt',
   '/acme/api/pulls', '/acme/api/pull/40', '/acme/api/pull/40/commits', '/acme/api/pull/40/checks', '/acme/api/pull/40/files',
-  '/acme/api/actions', '/acme/api/actions/runs/1029', '/acme/api/actions/runs/1029/job/10292', '/acme/empty', '/nope',
+  '/acme/api/actions', '/acme/api/actions/runs/1029', '/acme/api/actions/runs/1027', '/acme/api/actions/runs/1029/job/10292', '/acme/empty', '/nope',
 ]
 
 test.describe('375 pixels wide', () => {
@@ -163,8 +174,10 @@ test('keyboard only', async ({ page }) => {
   await tabTo(page, /^Pipelines$/)
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL('/acme/api/actions')
+  await expect(page.getByRole('list', { name: 'Pipeline runs' })).toBeVisible()
   await tabTo(page, /^Commit for run 1029$/)
   await page.keyboard.press('Enter')
+  await expect(page.getByRole('list', { name: 'Jobs', exact: true })).toBeVisible()
   await tabTo(page, /^Show steps of build$/)
   await page.keyboard.press('Space')
   await expect(page.getByRole('list', { name: 'Steps of build' })).toBeVisible()

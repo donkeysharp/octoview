@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { POLL_MS, useApi, type Job, type RunDetail } from '../api'
 import { Box, useNow, useTitle } from '../components/bits'
+import { PipelineGraph } from '../components/graph'
 import { useRepo } from '../components/layout'
 import { Loaded } from '../components/states'
 import { isDone, isFailed, Status } from '../components/status'
@@ -76,6 +77,11 @@ export function RunPage() {
                 <RunFacts run={run} />
                 {run.attempt > 1 && <span>Attempt {run.attempt}</span>}
               </p>
+              {run.graph ? (
+                <PipelineGraph run={run} graph={run.graph} />
+              ) : (
+                <p className="muted small">There is no graph for this run, because its jobs could not be matched to a workflow file.</p>
+              )}
               <Box header={<b>{plural(run.jobs.length, 'job')}</b>}>
                 {run.jobs.length === 0 ? (
                   <p className="empty">This run has no jobs.</p>

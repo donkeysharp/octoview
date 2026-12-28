@@ -100,7 +100,9 @@ export type Step = {
   completedAt: string | null
 }
 export type Job = Omit<Step, 'number'> & { id: number; runId: number; steps: Step[]; htmlUrl: string }
-export type RunDetail = Run & { jobs: Job[] }
+export type GraphNode = { id: string; name: string; kind: 'job' | 'matrix' | 'workflow'; needs: string[]; jobs: number[] }
+export type Graph = { file: string; nodes: GraphNode[] }
+export type RunDetail = Run & { jobs: Job[]; graph: Graph | null }
 export type Log = { lines: string[]; omitted: number }
 
 export class ApiError extends Error {

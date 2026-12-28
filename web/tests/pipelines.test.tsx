@@ -2,6 +2,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderAnsi } from '../src/components/log'
 import { Status } from '../src/components/status'
+import { layOut } from '../src/graph-layout'
 import { fail, job, open, run } from './helpers'
 
 const workflows = [{ id: 7, name: 'CI', file: 'ci.yml' }, { id: 8, name: 'Nightly', file: 'nightly.yml' }]
@@ -75,6 +76,83 @@ describe('run page', () => {
     open('/acme/api/actions/runs/100', { 'repos/api/runs/100': { ...run(), jobs: [job(), job({ id: 2, name: 'test' })] } })
     expect(await screen.findByText('2 jobs')).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: /Steps of/ })).toBeNull()
+  })
+})
+
+describe('pipeline graph', () => {
+  const node = (id: string, needs: string[] = [], jobs: number[] = [], kind = 'job') => ({ id, name: id, kind, needs, jobs })
+  const show = (nodes: object[], jobs: object[], extra = {}) =>
+    open('/acme/api/actions/runs/100', { 'repos/api/runs/100': { ...run(extra), jobs, graph: { file: 'ci.yml', nodes } } })
+
+  it('links jobs, says what they need, and marks jobs that did not start', async () => {
+    show([node('build', [], [1]), node('test', ['build'], [2]), node('deploy', ['test'])], [job(), job({ id: 2, name: 'test', status: 'in_progress', conclusion: '' })], {
+      status: 'in_progress',
+      conclusion: '',
+    })
+    const graph = within(await screen.findByRole('list', { name: 'Pipeline graph' }))
+    expect(graph.getByRole('link', { name: /build/ })).toHaveAttribute('href', '/acme/api/actions/runs/100/job/1')
+    expect(graph.getByRole('link', { name: /test/ })).toHaveTextContent('Running')
+    const deploy = graph.getAllByRole('listitem')[2]
+    expect(deploy).toHaveTextContent('Pendingdeploy')
+    expect(deploy).toHaveTextContent('Needs test')
+    expect(within(deploy).queryByRole('link')).toBeNull()
+    expect(document.querySelectorAll('.graph > svg path')).toHaveLength(2)
+  })
+
+  it('closes large groups and shows the worst result', async () => {
+    const jobs = Array.from({ length: 8 }, (_, i) => job({ id: i + 1, name: `test (${i})`, conclusion: i === 5 ? 'failure' : 'success' }))
+    show([node('test', [], jobs.map((j) => j.id), 'matrix'), node('report', ['test'])], jobs, { conclusion: 'failure' })
+    const graph = within(await screen.findByRole('list', { name: 'Pipeline graph' }))
+    expect(graph.getByText('Matrix: test')).toBeInTheDocument()
+    expect(graph.getByText('7 succeeded, 1 failed').closest('.graph-row')!.querySelector('[data-status="failure"]')).toBeInTheDocument()
+    expect(graph.getAllByRole('listitem')[1]).toHaveTextContent('Not run')
+    expect(graph.queryByRole('link')).toBeNull()
+    await userEvent.click(graph.getByRole('button', { name: 'Show all 8 jobs of test' }))
+    expect(graph.getAllByRole('link')).toHaveLength(8)
+  })
+
+  it('names the jobs of a called workflow without the caller', async () => {
+    show([node('deploy', [], [1, 2], 'workflow')], [job({ name: 'deploy / a' }), job({ id: 2, name: 'deploy / b / c' })])
+    const graph = within(await screen.findByRole('list', { name: 'Pipeline graph' }))
+    expect(graph.getByText('a')).toBeInTheDocument()
+    expect(graph.getByText('b / c')).toBeInTheDocument()
+  })
+
+  it('says when there is no graph', async () => {
+    open('/acme/api/actions/runs/100', { 'repos/api/runs/100': { ...run(), jobs: [job()], graph: null } })
+    expect(await screen.findByText(/There is no graph for this run/)).toBeInTheDocument()
+  })
+})
+
+describe('graph layout', () => {
+  const node = (id: string, ...needs: string[]) => ({ id, name: id, kind: 'job' as const, needs, jobs: [] })
+  const lay = (...nodes: ReturnType<typeof node>[]) => layOut(nodes, (members) => members.length * 50)
+
+  it('groups jobs with the same neighbors and orders columns by need', () => {
+    const { cards, edges } = lay(node('deploy', 'unit', 'lint'), node('unit', 'build'), node('lint', 'build'), node('build'))
+    expect(cards.map((c) => [c.nodes.map((n) => n.id).join('+'), c.column])).toEqual([['deploy', 2], ['unit+lint', 1], ['build', 0]])
+    expect(edges.map((e) => `${e.from}>${e.to}`)).toEqual(['build>unit', 'unit>deploy'])
+  })
+
+  it('leaves out lines implied by others', () => {
+    const { edges } = lay(node('a'), node('b', 'a'), node('c', 'a', 'b'))
+    expect(edges.map((e) => `${e.from}>${e.to}`)).toEqual(['a>b', 'b>c'])
+  })
+
+  it('takes long lines around the cards between', () => {
+    const { cards, edges } = lay(node('a'), node('x'), node('b', 'a'), node('c', 'b', 'x'))
+    const path = edges.find((e) => e.from === 'x')!.path
+    const y = Number(/ (\S+) h /.exec(path)![1])
+    const between = cards.find((c) => c.id === 'b')!
+    expect(y < between.y || y > between.y + between.height).toBe(true)
+  })
+
+  it('does not overlap cards', () => {
+    const { cards, height } = lay(node('a'), node('b'), node('c', 'a'), node('d', 'b'), node('e', 'a', 'b'))
+    for (const p of cards) {
+      expect(p.y + p.height).toBeLessThanOrEqual(height)
+      for (const q of cards) if (p !== q && p.column === q.column) expect(p.y + p.height <= q.y || q.y + q.height <= p.y).toBe(true)
+    }
   })
 })
 
