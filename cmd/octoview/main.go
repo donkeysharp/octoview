@@ -111,7 +111,16 @@ func syncCatalog(ctx context.Context, a *app) error {
 		return err
 	}
 	fmt.Fprintf(a.stdout, "Synced %s: %d added, %d updated, %d removed\n", a.config.Org, counts.Added, counts.Updated, counts.Removed)
+	a.warnIfEmpty(ctx)
 	return nil
+}
+
+// warnIfEmpty explains the usual causes of a catalog without repositories.
+func (a *app) warnIfEmpty(ctx context.Context) {
+	if repos, err := a.store.List(ctx); err == nil && len(repos) == 0 {
+		a.log.Warn("the token cannot see any repositories: it may be waiting for approval by an organization owner, " +
+			"or have access to public repositories only. Once that is fixed, run: octoview sync")
+	}
 }
 
 func serve(ctx context.Context, a *app) error {
@@ -122,6 +131,7 @@ func serve(ctx context.Context, a *app) error {
 	if synced {
 		a.log.Info("first sync done", "org", a.config.Org, "repositories", counts.Added)
 	}
+	a.warnIfEmpty(ctx)
 
 	listener, err := net.Listen("tcp", a.config.Addr)
 	if err != nil {

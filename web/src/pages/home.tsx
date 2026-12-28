@@ -70,7 +70,12 @@ function RepoList({ repos, org }: { repos: Repo[]; org: string }) {
   const wanted = filter.trim().toLowerCase()
   const shown = repos.filter((repo) => `${repo.name}\n${repo.description}`.toLowerCase().includes(wanted))
   if (repos.length === 0) {
-    return <p className="empty">The token cannot see any repositories in {org}. Check its access, then run "octoview sync".</p>
+    return (
+      <p className="empty">
+        The token cannot see any repositories in {org}. It may be waiting for approval by an organization owner, or have access to public
+        repositories only. Once that is fixed, run "octoview sync".
+      </p>
+    )
   }
   return (
     <>

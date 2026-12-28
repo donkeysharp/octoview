@@ -73,6 +73,10 @@ func TestSyncCommand(t *testing.T) {
 	if code, out, stderr := command("sync"); code != 0 || out != "Synced acme: 4 added, 0 updated, 0 removed\n" {
 		t.Errorf("%d %q %q", code, out, stderr)
 	}
+	fake.SetRepos()
+	if code, _, stderr := command("sync"); code != 0 || !strings.Contains(stderr, "approval") {
+		t.Errorf("empty catalog: %d %q", code, stderr)
+	}
 	fake.Override("/orgs/acme/repos", func(w http.ResponseWriter, _ *http.Request) { fakegithub.Fail(w, 500, "x") })
 	if code, _, stderr := command("sync"); code != 1 || !strings.Contains(stderr, "unavailable") || strings.Contains(stderr, token) {
 		t.Errorf("%d %q", code, stderr)
